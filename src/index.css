@@ -70,7 +70,7 @@ body,
 html.desktop-transparent,
 html.desktop-transparent body,
 html.desktop-transparent #root {
-  background-color: transparent !important;
+  background-color: var(--nova-bg) !important;
   overflow: hidden;
 }
 
