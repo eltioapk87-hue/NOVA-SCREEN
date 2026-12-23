@@ -345,7 +345,7 @@ export function RecorderDeck({
       </div>
 
       {/* Main 5-panel horizontal studio deck — compact sleek proportions */}
-      <div className="grid grid-cols-1 gap-2.5 p-2.5 sm:grid-cols-2 lg:grid-cols-[1.24fr_1fr_0.9fr_1.06fr_0.86fr]">
+      <div className="grid grid-cols-1 gap-2.5 p-2.5 sm:grid-cols-2 min-[780px]:grid-cols-[1.24fr_1fr_0.9fr_1.06fr_0.86fr]">
         {/* Panel A: Screen Selection (3 modes: Completa · Personalizada · Corta) */}
         <div
           className={`flex min-h-[146px] flex-col justify-between rounded-xl border p-2.5 transition-colors ${
@@ -719,7 +719,7 @@ export function RecorderDeck({
         </div>
 
         {/* Panel E: Single Primary Circular REC / STOP Button */}
-        <div className="flex min-h-[146px] flex-col items-center justify-center gap-2 rounded-xl border border-[var(--nova-border)] bg-[var(--nova-panel)]/40 p-2.5 sm:col-span-2 lg:col-span-1">
+        <div className="flex min-h-[146px] flex-col items-center justify-center gap-2 rounded-xl border border-[var(--nova-border)] bg-[var(--nova-panel)]/40 p-2.5 sm:col-span-2 min-[780px]:col-span-1">
           <button
             type="button"
             onClick={isRec ? onStopRecording : onStartRecording}
