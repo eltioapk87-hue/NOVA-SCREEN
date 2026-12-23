@@ -38,6 +38,7 @@ import rawPlaybackModal from '../components/PlaybackModal.tsx?raw';
 import rawVideoEditor from '../components/VideoEditor.tsx?raw';
 import rawSettingsView from '../components/SettingsView.tsx?raw';
 import rawExportModal from '../components/ProjectExportModal.tsx?raw';
+import rawAdBanner from '../components/AdBanner.tsx?raw';
 import rawAppTsx from '../App.tsx?raw';
 
 // Embedded copy of public/assets/nova-screen-icon.svg (avoids fragile public/* ?raw import in Vite)
@@ -83,7 +84,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22 (required by Vite 8)
+      - name: Setup Node.js 22 (required by Vite 8 & Electron)
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -94,6 +95,7 @@ jobs:
           Write-Host "Working directory: $(Get-Location)"
           $required = @(
             "package.json",
+            "package-lock.json",
             "electron-builder.json",
             "vite.config.ts",
             "index.html",
@@ -110,11 +112,8 @@ jobs:
           node -v
           npm.cmd -v
 
-      - name: Install dependencies
+      - name: Install dependencies (strict lockfile resolution, no ERESOLVE)
         run: npm.cmd install --no-audit --no-fund --loglevel=info
-
-      - name: Install bundled FFmpeg & FFprobe binaries for Windows
-        run: npm.cmd install --save-exact ffmpeg-static ffprobe-static --no-audit --no-fund --loglevel=info
 
       - name: Verify bundled ffmpeg.exe & ffprobe.exe exist
         shell: pwsh
@@ -128,31 +127,31 @@ jobs:
           & $ff -version | Select-Object -First 1
           & $fp -version | Select-Object -First 1
 
-      - name: Install Electron & electron-builder locally
-        run: npm.cmd install -D electron electron-builder --no-audit --no-fund --loglevel=info
+      - name: Type-check application
+        run: npm.cmd run lint
 
-      - name: Type-check and build renderer bundle
-        shell: pwsh
-        run: |
-          npm.cmd run lint
-          npm.cmd run build
-          if (!(Test-Path -LiteralPath "dist/index.html")) {
-            throw "Vite build did not produce dist/index.html"
-          }
-
-      - name: Build Windows NSIS Setup.exe & Portable.exe (without NPX)
+      - name: Build Windows NSIS Setup.exe & Portable.exe (npm run build:win)
         shell: cmd
         run: |
-          call node_modules\\.bin\\electron-builder.cmd --win --x64 --config electron-builder.json --publish never
+          call npm.cmd run build:win
           if errorlevel 1 (
             echo [WARN] Retrying without executable signing/editing...
+            call npm.cmd run build
+            if errorlevel 1 exit /b 1
             call node_modules\\.bin\\electron-builder.cmd --win --x64 --config electron-builder.json --publish never --config.win.signAndEditExecutable=false
             if errorlevel 1 exit /b 1
           )
 
-      - name: Verify Setup.exe and Portable.exe exist, size is valid, and PE header is valid
+      - name: Verify Setup.exe, Portable.exe, and bundled FFmpeg/FFprobe exist
         shell: pwsh
         run: |
+          $unpackedRoot = "release/win-unpacked/resources/app.asar.unpacked/node_modules"
+          $packedFf = Join-Path $unpackedRoot "ffmpeg-static/ffmpeg.exe"
+          $packedFp = Join-Path $unpackedRoot "ffprobe-static/bin/win32/x64/ffprobe.exe"
+          if (!(Test-Path -LiteralPath $packedFf)) { throw "FFmpeg missing from packaged app: $packedFf" }
+          if (!(Test-Path -LiteralPath $packedFp)) { throw "FFprobe missing from packaged app: $packedFp" }
+          Write-Host "Verified bundled FFmpeg inside app: $packedFf"
+          Write-Host "Verified bundled FFprobe inside app: $packedFp"
           foreach ($exe in @("release/NOVA SCREEN Setup.exe", "release/NOVA SCREEN Portable.exe")) {
             if (!(Test-Path -LiteralPath $exe)) { throw "Missing executable: $exe" }
             $item = Get-Item -LiteralPath $exe
@@ -227,6 +226,7 @@ export async function downloadProjectBundleZip(settings: AppSettings): Promise<v
   zip.file('src/components/VideoEditor.tsx', rawVideoEditor);
   zip.file('src/components/SettingsView.tsx', rawSettingsView);
   zip.file('src/components/ProjectExportModal.tsx', rawExportModal);
+  zip.file('src/components/AdBanner.tsx', rawAdBanner);
 
   // Include binary Windows ICO/PNG icons & studio background JPGs
   const binaryPaths: Array<{ url: string; dest: string }> = [

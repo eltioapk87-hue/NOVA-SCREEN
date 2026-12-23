@@ -87,9 +87,10 @@ process.on('unhandledRejection', (reason) => {
 
 let mainWindow = null;
 let tray = null;
-let normalBounds = { width: 1120, height: 390 };
+let normalBounds = { width: 920, height: 254 };
 let isMiniMode = false;
 let pendingDisplaySourceId = null;
+let pendingViewAfterMini = null;
 
 function ensureFolder(folderPath) {
   try {
@@ -418,14 +419,17 @@ function createWindow() {
   }
 
   mainWindow = new BrowserWindow({
-    width: 1120,
-    height: 390,
-    minWidth: 920,
-    minHeight: 340,
+    width: 920,
+    height: 254,
+    minWidth: 780,
+    minHeight: 210,
+    useContentSize: true,
     center: true,
     show: false,
     frame: false,
-    backgroundColor: '#06090C',
+    transparent: true,
+    hasShadow: false,
+    backgroundColor: '#00000000',
     title: 'NOVA SCREEN',
     autoHideMenuBar: true,
     icon: resolveAppIconPath(process.platform === 'win32'),
@@ -591,20 +595,45 @@ ipcMain.handle('nova:window-set-mini', (_e, enabled) => {
     mainWindow.setAlwaysOnTop(true, 'floating');
     isMiniMode = true;
   } else if (!wantMini && isMiniMode) {
-    mainWindow.setMinimumSize(920, 340);
-    mainWindow.setBounds(normalBounds);
+    mainWindow.setMinimumSize(780, 210);
     mainWindow.setAlwaysOnTop(false);
     isMiniMode = false;
+    if (pendingViewAfterMini && pendingViewAfterMini !== 'recorder') {
+      const targetH = 720;
+      const targetW = 1180;
+      mainWindow.setMinimumSize(920, 520);
+      mainWindow.setContentSize(targetW, targetH, true);
+      mainWindow.center();
+    } else {
+      mainWindow.setBounds(normalBounds);
+    }
+    pendingViewAfterMini = null;
   }
   return isMiniMode;
 });
 
-ipcMain.handle('nova:window-resize-for-view', (_e, view) => {
+ipcMain.handle('nova:window-fit-size', (_e, size) => {
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized() || isMiniMode) return false;
-  const targetH = view === 'recorder' ? 390 : 700;
-  const targetW = view === 'recorder' ? 1120 : 1160;
-  mainWindow.setMinimumSize(920, view === 'recorder' ? 340 : 520);
-  mainWindow.setSize(targetW, targetH, true);
+  const w = Math.max(760, Math.min(1280, Math.ceil(Number(size?.width) || 920)));
+  const h = Math.max(200, Math.min(900, Math.ceil(Number(size?.height) || 254)));
+  const [curW, curH] = mainWindow.getContentSize();
+  if (Math.abs(curW - w) <= 1 && Math.abs(curH - h) <= 1) return false;
+  mainWindow.setMinimumSize(Math.min(760, w), Math.min(200, h));
+  mainWindow.setContentSize(w, h, false);
+  return true;
+});
+
+ipcMain.handle('nova:window-resize-for-view', (_e, view) => {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized()) return false;
+  if (isMiniMode) {
+    pendingViewAfterMini = view;
+    return false;
+  }
+  pendingViewAfterMini = null;
+  const targetH = view === 'recorder' ? 254 : 720;
+  const targetW = view === 'recorder' ? 920 : 1180;
+  mainWindow.setMinimumSize(view === 'recorder' ? 780 : 920, view === 'recorder' ? 210 : 520);
+  mainWindow.setContentSize(targetW, targetH, true);
   mainWindow.center();
   return true;
 });

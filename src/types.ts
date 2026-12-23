@@ -4,7 +4,7 @@ import bgAbstractNova from './assets/images/bg_abstract_nova_1797888006322.jpg';
 
 export type AppView = 'recorder' | 'editor' | 'history' | 'settings';
 export type RecordMode = 'video' | 'webcam' | 'audio';
-export type CaptureAreaMode = 'full' | 'custom';
+export type CaptureAreaMode = 'full' | 'custom' | 'short';
 export type RecordingStatus = 'idle' | 'countdown' | 'recording' | 'paused' | 'saving';
 
 export type WebcamShape = 'circle' | 'rounded' | 'square' | 'rectangle' | 'hexagon';
@@ -31,6 +31,8 @@ export interface CustomRegion {
   y: number;
   width: number;
   height: number;
+  borderColor?: string;
+  borderWidth?: number;
 }
 
 export interface WebcamConfig {
@@ -119,6 +121,7 @@ export interface AppSettings {
   excludeRecorderWindow: boolean;
   includeCursor: boolean;
   maxDurationMinutes: number; // 0 = off
+  shortDurationSeconds: 15 | 30 | 60;
   language: LanguageCode;
   theme: ThemeMode;
   accent: AccentMode;
@@ -206,6 +209,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   excludeRecorderWindow: true,
   includeCursor: true,
   maxDurationMinutes: 0,
+  shortDurationSeconds: 30,
   language: 'es',
   theme: 'deep',
   accent: 'dual',

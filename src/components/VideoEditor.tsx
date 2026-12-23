@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   Download,
   Film,
   Pause,
@@ -13,9 +12,9 @@ import {
   Type,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import { getCopy } from '../i18n';
+import { AdBanner } from './AdBanner';
 import { captureVideoThumbnail, pickSupportedMimeType } from '../lib/recorder';
 import {
   formatBytes,
@@ -74,9 +73,7 @@ export function VideoEditor({
 
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
-  const [adDismissed, setAdDismissed] = useState(false);
-
-  const showSquareAd = settings.editorAdAvailable && !adDismissed;
+  const showSquareAd = true;
 
   // Load real video Blob from IndexedDB
   useEffect(() => {
@@ -117,13 +114,6 @@ export function VideoEditor({
       if (url) URL.revokeObjectURL(url);
     };
   }, [recording]);
-
-  // Reset ad dismissed state if settings re-enables ads
-  useEffect(() => {
-    if (settings.editorAdAvailable) {
-      setAdDismissed(false);
-    }
-  }, [settings.editorAdAvailable]);
 
   // Skip deleted segments seamlessly during live preview playback
   useEffect(() => {
@@ -443,28 +433,31 @@ export function VideoEditor({
 
   if (!recording) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--nova-border-strong)] bg-[var(--nova-surface)] px-6 py-20 text-center">
-        <Film className="mb-3 h-11 w-11 text-[var(--nova-text-muted)] opacity-60" strokeWidth={1.5} />
-        <h2 className="text-lg font-semibold text-[var(--nova-text)]">{t.editor.noVideoSelected}</h2>
-        <p className="mt-1 max-w-md text-xs text-[var(--nova-text-muted)]">{t.editor.selectHint}</p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-          <button
-            type="button"
-            onClick={onGoToHistory}
-            className="cursor-pointer rounded-lg border border-[var(--nova-border-strong)] bg-[var(--nova-panel)] px-4 py-2 text-xs font-semibold text-[var(--nova-text)] hover:border-[var(--nova-accent)]"
-          >
-            {t.editor.backToHistory}
-          </button>
-          <button
-            type="button"
-            onClick={onCreateSample}
-            disabled={creatingSample}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--nova-accent)] px-4 py-2 text-xs font-semibold text-[var(--nova-accent-ink)] hover:opacity-90 disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {creatingSample ? '…' : t.editor.createSample}
-          </button>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_316px]">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--nova-border-strong)] bg-[var(--nova-surface)] px-6 py-20 text-center">
+          <Film className="mb-3 h-11 w-11 text-[var(--nova-text-muted)] opacity-60" strokeWidth={1.5} />
+          <h2 className="text-lg font-semibold text-[var(--nova-text)]">{t.editor.noVideoSelected}</h2>
+          <p className="mt-1 max-w-md text-xs text-[var(--nova-text-muted)]">{t.editor.selectHint}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={onGoToHistory}
+              className="cursor-pointer rounded-lg border border-[var(--nova-border-strong)] bg-[var(--nova-panel)] px-4 py-2 text-xs font-semibold text-[var(--nova-text)] hover:border-[var(--nova-accent)]"
+            >
+              {t.editor.backToHistory}
+            </button>
+            <button
+              type="button"
+              onClick={onCreateSample}
+              disabled={creatingSample}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--nova-accent)] px-4 py-2 text-xs font-semibold text-[var(--nova-accent-ink)] hover:opacity-90 disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {creatingSample ? '…' : t.editor.createSample}
+            </button>
+          </div>
         </div>
+        <AdBanner slotId="editor" lang={settings.language} />
       </div>
     );
   }
@@ -485,15 +478,6 @@ export function VideoEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!showSquareAd && settings.editorAdAvailable && (
-            <button
-              type="button"
-              onClick={() => setAdDismissed(false)}
-              className="cursor-pointer rounded-lg border border-[var(--nova-border)] px-3 py-1.5 text-[11px] font-medium text-[var(--nova-text-muted)] hover:text-[var(--nova-text)]"
-            >
-              {t.editor.adRestore}
-            </button>
-          )}
           <button
             type="button"
             onClick={() => exportEditedCopy(true)}
@@ -523,10 +507,10 @@ export function VideoEditor({
         </div>
       </div>
 
-      {/* Main Player + Optional Square Ad Slot (when closed, player expands to full 100% width!) */}
+      {/* Main Player + Isolated 300x250 Ad Slot */}
       <div
         className={`grid grid-cols-1 gap-4 items-start ${
-          showSquareAd ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : 'lg:grid-cols-1'
+          showSquareAd ? 'lg:grid-cols-[minmax(0,1fr)_316px]' : 'lg:grid-cols-1'
         }`}
       >
         {/* Video Player Container */}
@@ -625,54 +609,8 @@ export function VideoEditor({
           </div>
         </div>
 
-        {/* Square Ad Slot — strictly inside editor beside player, dismissible! */}
-        {showSquareAd && (
-          <aside
-            aria-label={t.editor.adLabel}
-            className="flex aspect-square w-full flex-col justify-between rounded-2xl border border-[var(--nova-border)] bg-[var(--nova-surface)] p-5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-[var(--nova-text-muted)]">
-                {t.editor.adLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() => setAdDismissed(true)}
-                title={t.editor.adClose}
-                aria-label={t.editor.adClose}
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--nova-border)] text-[var(--nova-text-muted)] transition-colors hover:border-[var(--nova-border-strong)] hover:text-[var(--nova-text)]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <div className="my-auto flex flex-col items-start gap-2.5">
-              <div
-                className="flex h-11 w-11 items-center justify-center rounded-xl"
-                style={{
-                  background: 'linear-gradient(135deg, rgba(34,255,136,0.18), rgba(0,212,200,0.18))',
-                  border: '1px solid rgba(34,255,136,0.35)',
-                }}
-              >
-                <CheckCircle2 className="h-5 w-5 text-[var(--nova-accent)]" />
-              </div>
-              <h3 className="text-base font-semibold leading-snug text-[var(--nova-text)]">
-                {t.editor.adTitle}
-              </h3>
-              <p className="text-xs leading-relaxed text-[var(--nova-text-muted)]">
-                {t.editor.adBody}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onNotify(isEs ? 'Espacio publicitario cuadrado listo para tu red de anuncios (AdSense / patrocinador).' : 'Square ad slot ready for your ad network or direct sponsor.')}
-              className="w-full cursor-pointer rounded-lg border border-[var(--nova-border-strong)] bg-[var(--nova-panel)] py-2 text-xs font-semibold text-[var(--nova-text)] transition-colors hover:border-[var(--nova-accent)]"
-            >
-              {t.editor.adCta}
-            </button>
-          </aside>
-        )}
+        {/* Isolated 300x250 Ad Unit — strictly inside Editor, never on Inicio */}
+        {showSquareAd && <AdBanner slotId="editor" lang={settings.language} />}
       </div>
 
       {/* Timeline & Editing Toolbar */}

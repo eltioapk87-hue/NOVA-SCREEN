@@ -50,7 +50,7 @@ if not exist "public\assets\nova-screen-icon.ico" (
   exit /b 1
 )
 
-echo [1/6] Instalando dependencias base...
+echo [1/6] Instalando dependencias declaradas (Electron, builder, FFmpeg, FFprobe)...
 echo [%TIME%] [1/6] npm.cmd install >> "%LOG%"
 call npm.cmd install --no-audit --no-fund
 if errorlevel 1 (
@@ -60,22 +60,21 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/6] Integrando FFmpeg y FFprobe internos (ffmpeg-static + ffprobe-static)...
-echo [%TIME%] [2/6] ffmpeg-static ffprobe-static >> "%LOG%"
-call npm.cmd install --save-exact ffmpeg-static ffprobe-static --no-audit --no-fund
+echo [2/6] Verificando FFmpeg y FFprobe internos (ffmpeg-static + ffprobe-static)...
+echo [%TIME%] [2/6] Verify ffmpeg/ffprobe >> "%LOG%"
+node -e "const fs=require('fs'),ff=require('ffmpeg-static'),fp=require('ffprobe-static').path; if(!ff||!fs.existsSync(ff))throw new Error('Falta ffmpeg.exe'); if(!fp||!fs.existsSync(fp))throw new Error('Falta ffprobe.exe'); console.log('FFmpeg OK:',ff); console.log('FFprobe OK:',fp);"
 if errorlevel 1 (
-  set "ERR_STEP=[2/6] Instalacion de FFmpeg / FFprobe"
-  set "ERR_FIX=Verifica tu conexion a internet y espacio en disco (minimo 2 GB libres)."
+  set "ERR_STEP=[2/6] Verificacion de FFmpeg / FFprobe"
+  set "ERR_FIX=Ejecuta npm.cmd install nuevamente y verifica conexion a internet."
   goto :err
 )
 
 echo.
-echo [3/6] Instalando Electron y electron-builder localmente...
-echo [%TIME%] [3/6] electron electron-builder >> "%LOG%"
-call npm.cmd install -D electron electron-builder --no-audit --no-fund
-if errorlevel 1 (
-  set "ERR_STEP=[3/6] Instalacion de Electron"
-  set "ERR_FIX=Verifica conexion a GitHub/npm y espacio en disco."
+echo [3/6] Verificando Electron y electron-builder...
+echo [%TIME%] [3/6] Verify electron-builder >> "%LOG%"
+if not exist "node_modules\.bin\electron-builder.cmd" (
+  set "ERR_STEP=[3/6] Falta electron-builder.cmd"
+  set "ERR_FIX=Ejecuta npm.cmd install nuevamente y verifica conexion a GitHub/npm."
   goto :err
 )
 

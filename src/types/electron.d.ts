@@ -23,6 +23,7 @@ export interface NovaDesktopBridge {
   closeWindow: () => Promise<void>;
   setMiniMode: (enabled: boolean) => Promise<boolean>;
   resizeForView?: (view: string) => Promise<boolean>;
+  fitWindowSize?: (width: number, height: number) => Promise<boolean>;
   onMaximizedChange: (callback: (isMaximized: boolean) => void) => () => void;
   getSources: () => Promise<DesktopCaptureSource[]>;
   openBrowser: (url?: string) => Promise<boolean>;

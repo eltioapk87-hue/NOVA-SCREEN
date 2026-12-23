@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('novaDesktop', {
   closeWindow: () => ipcRenderer.invoke('nova:window-close'),
   setMiniMode: (enabled) => ipcRenderer.invoke('nova:window-set-mini', enabled),
   resizeForView: (view) => ipcRenderer.invoke('nova:window-resize-for-view', view),
+  fitWindowSize: (width, height) => ipcRenderer.invoke('nova:window-fit-size', { width, height }),
   onMaximizedChange: (callback) => {
     const handler = (_event, isMax) => callback(Boolean(isMax));
     ipcRenderer.on('nova:maximized-change', handler);

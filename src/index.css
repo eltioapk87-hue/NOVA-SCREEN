@@ -57,11 +57,21 @@
 }
 
 html,
-body {
+body,
+#root {
+  margin: 0;
+  padding: 0;
   font-family: var(--font-sans);
   background-color: var(--nova-bg);
   color: var(--nova-text);
   overflow-x: hidden;
+}
+
+html.desktop-transparent,
+html.desktop-transparent body,
+html.desktop-transparent #root {
+  background-color: transparent !important;
+  overflow: hidden;
 }
 
 .font-mono-tabular {

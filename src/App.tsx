@@ -138,6 +138,8 @@ export default function App() {
   const webcamConfigRef = useRef(webcamConfig);
   const webcamStreamRef = useRef<MediaStream | null>(webcamStream);
   const customWebcamPosRef = useRef<{ nx: number; ny: number } | null>(null);
+  const finalOutRef = useRef<{ w: number; h: number }>({ w: 1920, h: 1080 });
+  const recorderCardRef = useRef<HTMLDivElement>(null);
   const [compactBarExpanded, setCompactBarExpanded] = useState(false);
 
   const t = getCopy(settings.language);
@@ -214,19 +216,54 @@ export default function App() {
     webcamStreamRef.current = webcamStream;
   }, [webcamStream]);
 
-  // Auto-collapse into compact floating bar when recording starts & auto-restore main panel when stopped
+  // Keep Electron transparent window tightly wrapped around the compact recorder card / floating pill
   const isActivelyRecording = recordingStatus === 'recording' || recordingStatus === 'paused';
+  const showTransparentDesktop =
+    isDesktopApp &&
+    !playingItem &&
+    (view === 'recorder' || (isActivelyRecording && settings.showFloatingBar && !compactBarExpanded));
+
   useEffect(() => {
-    if (isActivelyRecording) {
-      setCompactBarExpanded(false);
+    const root = document.documentElement;
+    if (showTransparentDesktop) {
+      root.classList.add('desktop-transparent');
     } else {
-      setCompactBarExpanded(false);
+      root.classList.remove('desktop-transparent');
     }
+    return () => {
+      root.classList.remove('desktop-transparent');
+    };
+  }, [showTransparentDesktop]);
+
+  useEffect(() => {
+    if (!isDesktopApp || view !== 'recorder' || playingItem || isActivelyRecording) return;
+    const el = recorderCardRef.current;
+    if (!el || typeof window.novaDesktop?.fitWindowSize !== 'function') return;
+
+    const syncSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        window.novaDesktop?.fitWindowSize?.(Math.ceil(rect.width), Math.ceil(rect.height)).catch(() => {});
+      }
+    };
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isDesktopApp, view, playingItem, isActivelyRecording]);
+
+  // Auto-collapse into compact floating bar when recording starts & auto-restore main panel when stopped
+  useEffect(() => {
+    setCompactBarExpanded(false);
     if (window.novaDesktop?.setMiniMode) {
       const wantMini = isActivelyRecording && settings.showFloatingBar;
-      window.novaDesktop.setMiniMode(wantMini).catch(() => {});
+      window.novaDesktop.setMiniMode(wantMini).then(() => {
+        if (!wantMini && (view !== 'recorder' || Boolean(playingItem))) {
+          window.novaDesktop?.resizeForView?.('history').catch(() => {});
+        }
+      }).catch(() => {});
     }
-  }, [isActivelyRecording, settings.showFloatingBar]);
+  }, [isActivelyRecording, settings.showFloatingBar, view, playingItem]);
 
   // Load recording history from IndexedDB
   useEffect(() => {
@@ -483,6 +520,16 @@ export default function App() {
         });
         stopTracksCleanup();
 
+        if (!blob.size) {
+          setRecordingStatus('idle');
+          notify(
+            isEs
+              ? 'No se capturaron datos de video o audio. Revisa la fuente seleccionada y vuelve a intentar.'
+              : 'No video or audio data was captured. Check the selected source and try again.'
+          );
+          return;
+        }
+
         const thumb = recordMode === 'audio' ? '' : await captureVideoThumbnail(blob);
         const stamp = new Intl.DateTimeFormat(isEs ? 'es-ES' : 'en-US', {
           day: '2-digit',
@@ -547,17 +594,21 @@ export default function App() {
       setRecordingStatus('recording');
 
       if (timerRef.current) window.clearInterval(timerRef.current);
+      const shortLimitSec =
+        areaMode === 'short' && recordMode === 'video' ? settings.shortDurationSeconds || 30 : 0;
       timerRef.current = window.setInterval(() => {
         if (recorderRef.current?.state === 'recording') {
           const sec = Math.floor((Date.now() - startTsRef.current - pausedAccRef.current) / 1000);
           setElapsedSeconds(sec);
-          if (settings.maxDurationMinutes > 0 && sec >= settings.maxDurationMinutes * 60) {
+          if (shortLimitSec > 0 && sec >= shortLimitSec) {
+            stopRecording();
+          } else if (settings.maxDurationMinutes > 0 && sec >= settings.maxDurationMinutes * 60) {
             stopRecording();
           }
         }
       }, 250);
     },
-    [isEs, notify, recordMode, settings, stopRecording, stopTracksCleanup]
+    [areaMode, isEs, notify, recordMode, settings, stopRecording, stopTracksCleanup]
   );
 
 
@@ -701,26 +752,62 @@ export default function App() {
           });
         }
 
+        // Track actual output dimensions passed to beginRecordingSession
+        let finalOutW = targetRes.w;
+        let finalOutH = targetRes.h;
+
         // Always composite onto canvas when custom region OR webcam recording integration is enabled
         // so turning webcam ON/OFF, resizing (P/M/G), or moving it mid-recording updates the final video!
         const needComposite = areaMode === 'custom' || webcamConfigRef.current.includeInRecording;
 
         if (needComposite && vTrack) {
+          const srcVid = document.createElement('video');
+          srcVid.srcObject = displayStream;
+          srcVid.muted = true;
+          srcVid.playsInline = true;
+          await srcVid.play().catch(() => {});
+
+          // Wait for real decoded video dimensions before sizing canvas (prevents black frames & scaling drift)
+          if (srcVid.readyState < 2 || !srcVid.videoWidth) {
+            await new Promise<void>((resolve) => {
+              const timeout = window.setTimeout(resolve, 1500);
+              const onReady = () => {
+                window.clearTimeout(timeout);
+                srcVid.removeEventListener('loadeddata', onReady);
+                resolve();
+              };
+              srcVid.addEventListener('loadeddata', onReady);
+            });
+          }
+
           const vSettings = vTrack.getSettings();
-          const srcW = vSettings.width || targetRes.w;
-          const srcH = vSettings.height || targetRes.h;
-          const outW = areaMode === 'custom' ? Math.min(srcW, region.width) : srcW;
-          const outH = areaMode === 'custom' ? Math.min(srcH, region.height) : srcH;
+          const realW = srcVid.videoWidth || vSettings.width || targetRes.w;
+          const realH = srcVid.videoHeight || vSettings.height || targetRes.h;
+          const refScreenW = Math.max(1280, (typeof window !== 'undefined' && window.screen?.width) || realW);
+          const refScreenH = Math.max(720, (typeof window !== 'undefined' && window.screen?.height) || realH);
+          const scaleX = realW / refScreenW;
+          const scaleY = realH / refScreenH;
+
+          let sx = 0;
+          let sy = 0;
+          let sw = realW;
+          let sh = realH;
+          if (areaMode === 'custom') {
+            sx = Math.max(0, Math.min(realW - 2, Math.round(region.x * scaleX)));
+            sy = Math.max(0, Math.min(realH - 2, Math.round(region.y * scaleY)));
+            sw = Math.max(2, Math.min(realW - sx, Math.round(region.width * scaleX)));
+            sh = Math.max(2, Math.min(realH - sy, Math.round(region.height * scaleY)));
+          }
+          // Even pixel dimensions avoid H.264/MP4 encoder failures on Windows & browsers
+          const outW = Math.max(2, Math.floor(sw / 2) * 2);
+          const outH = Math.max(2, Math.floor(sh / 2) * 2);
+          finalOutW = outW;
+          finalOutH = outH;
 
           const canvas = document.createElement('canvas');
           canvas.width = outW;
           canvas.height = outH;
           const ctx = canvas.getContext('2d')!;
-
-          const srcVid = document.createElement('video');
-          srcVid.srcObject = displayStream;
-          srcVid.muted = true;
-          await srcVid.play().catch(() => {});
 
           let camVid: HTMLVideoElement | null = null;
           let attachedCamStream: MediaStream | null = null;
@@ -734,8 +821,6 @@ export default function App() {
           const loop = (ts: number) => {
             if (demoStopFlagRef.current) return;
             if (areaMode === 'custom') {
-              const sx = Math.min(region.x, Math.max(0, srcW - outW));
-              const sy = Math.min(region.y, Math.max(0, srcH - outH));
               ctx.drawImage(srcVid, sx, sy, outW, outH, 0, 0, outW, outH);
             } else {
               ctx.drawImage(srcVid, 0, 0, outW, outH);
@@ -815,7 +900,15 @@ export default function App() {
           outVideoStream = canvas.captureStream(fps);
         } else {
           outVideoStream = new MediaStream(displayStream.getVideoTracks());
+          const vs = vTrack?.getSettings();
+          if (vs?.width && vs?.height) {
+            finalOutW = vs.width;
+            finalOutH = vs.height;
+          }
         }
+
+        // Save resolved stream dimensions for history metadata
+        (finalOutRef.current = { w: finalOutW, h: finalOutH });
       } else if (recordMode === 'webcam') {
         const camStream = webcamStream || (await startWebcamStream(webcamConfig.deviceId));
         if (!camStream) {
@@ -823,6 +916,10 @@ export default function App() {
           return;
         }
         outVideoStream = new MediaStream(camStream.getVideoTracks());
+        const cvs = camStream.getVideoTracks()[0]?.getSettings();
+        finalOutRef.current = { w: cvs?.width || targetRes.w, h: cvs?.height || targetRes.h };
+      } else {
+        finalOutRef.current = { w: targetRes.w, h: targetRes.h };
       }
 
       // Mix System Audio + Microphone through Web Audio GainNodes so sliders control recorded audio
@@ -902,11 +999,11 @@ export default function App() {
 
       await beginRecordingSession(
         finalStream,
-        areaMode === 'custom' ? region.width : targetRes.w,
-        areaMode === 'custom' ? region.height : targetRes.h,
+        finalOutRef.current.w,
+        finalOutRef.current.h,
         fps,
         hasAudio,
-        label
+        areaMode === 'short' && recordMode === 'video' ? `${label} Corta` : label
       );
     } catch (err) {
       stopTracksCleanup();
@@ -1004,17 +1101,33 @@ export default function App() {
       const video = document.createElement('video');
       video.srcObject = stream;
       video.muted = true;
+      video.playsInline = true;
       await video.play();
-      // Wait one paint frame so videoWidth/videoHeight are populated reliably
-      await new Promise((r) => window.setTimeout(r, 120));
+      // Wait for real decoded dimensions + one paint frame (avoids blank/black PNGs on Windows)
+      if (video.readyState < 2 || !video.videoWidth) {
+        await new Promise<void>((resolve) => {
+          const timeout = window.setTimeout(resolve, 1500);
+          const onReady = () => {
+            window.clearTimeout(timeout);
+            video.removeEventListener('loadeddata', onReady);
+            resolve();
+          };
+          video.addEventListener('loadeddata', onReady);
+        });
+      }
+      await new Promise<void>((r) => requestAnimationFrame(() => window.setTimeout(r, 80)));
       const srcW = video.videoWidth || 1280;
       const srcH = video.videoHeight || 720;
       const canvas = document.createElement('canvas');
       if (areaMode === 'custom') {
-        const w = Math.min(srcW, region.width);
-        const h = Math.min(srcH, region.height);
-        const sx = Math.min(region.x, Math.max(0, srcW - w));
-        const sy = Math.min(region.y, Math.max(0, srcH - h));
+        const refScreenW = Math.max(1280, (typeof window !== 'undefined' && window.screen?.width) || srcW);
+        const refScreenH = Math.max(720, (typeof window !== 'undefined' && window.screen?.height) || srcH);
+        const scaleX = srcW / refScreenW;
+        const scaleY = srcH / refScreenH;
+        const sx = Math.max(0, Math.min(srcW - 2, Math.round(region.x * scaleX)));
+        const sy = Math.max(0, Math.min(srcH - 2, Math.round(region.y * scaleY)));
+        const w = Math.max(2, Math.min(srcW - sx, Math.round(region.width * scaleX)));
+        const h = Math.max(2, Math.min(srcH - sy, Math.round(region.height * scaleY)));
         canvas.width = w;
         canvas.height = h;
         canvas.getContext('2d')?.drawImage(video, sx, sy, w, h, 0, 0, w, h);
@@ -1076,52 +1189,75 @@ export default function App() {
     }
   }, [areaMode, isEs, notify, recordMode, region.height, region.width, region.x, region.y, selectedDisplay, settings.saveFolder, webcamStream]);
 
-  // Global keyboard shortcuts
+  // Global keyboard shortcuts (stable subscription via ref to avoid Electron IPC listener churn)
+  const shortcutHandlersRef = useRef({
+    shortcuts: settings.shortcuts,
+    recordingStatus,
+    stopRecording,
+    handleStartClick,
+    pauseResume,
+    handleTakeScreenshot,
+    toggleMic: () => setMicEnabled((v) => !v),
+    toggleCam: () => handleToggleWebcam(!webcamConfig.enabled),
+  });
+  shortcutHandlersRef.current = {
+    shortcuts: settings.shortcuts,
+    recordingStatus,
+    stopRecording,
+    handleStartClick,
+    pauseResume,
+    handleTakeScreenshot,
+    toggleMic: () => setMicEnabled((v) => !v),
+    toggleCam: () => handleToggleWebcam(!webcamConfig.enabled),
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const h = shortcutHandlersRef.current;
 
-      if (matchesShortcut(e, settings.shortcuts.startStop)) {
+      if (matchesShortcut(e, h.shortcuts.startStop)) {
         e.preventDefault();
-        if (recordingStatus === 'recording' || recordingStatus === 'paused') {
-          stopRecording();
+        if (h.recordingStatus === 'recording' || h.recordingStatus === 'paused') {
+          h.stopRecording();
         } else {
-          handleStartClick();
+          h.handleStartClick();
         }
-      } else if (matchesShortcut(e, settings.shortcuts.pauseResume)) {
+      } else if (matchesShortcut(e, h.shortcuts.pauseResume)) {
         e.preventDefault();
-        pauseResume();
-      } else if (matchesShortcut(e, settings.shortcuts.screenshot)) {
+        h.pauseResume();
+      } else if (matchesShortcut(e, h.shortcuts.screenshot)) {
         e.preventDefault();
-        handleTakeScreenshot();
-      } else if (matchesShortcut(e, settings.shortcuts.toggleMic)) {
+        h.handleTakeScreenshot();
+      } else if (matchesShortcut(e, h.shortcuts.toggleMic)) {
         e.preventDefault();
-        setMicEnabled((v) => !v);
-      } else if (matchesShortcut(e, settings.shortcuts.toggleCamera)) {
+        h.toggleMic();
+      } else if (matchesShortcut(e, h.shortcuts.toggleCamera)) {
         e.preventDefault();
-        handleToggleWebcam(!webcamConfig.enabled);
+        h.toggleCam();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     const offDesktop = window.novaDesktop?.onShortcut((action) => {
+      const h = shortcutHandlersRef.current;
       if (action === 'startStop') {
-        if (recordingStatus === 'recording' || recordingStatus === 'paused') {
-          stopRecording();
+        if (h.recordingStatus === 'recording' || h.recordingStatus === 'paused') {
+          h.stopRecording();
         } else {
-          handleStartClick();
+          h.handleStartClick();
         }
       } else if (action === 'pauseResume') {
-        pauseResume();
+        h.pauseResume();
       } else if (action === 'screenshot') {
-        handleTakeScreenshot();
+        h.handleTakeScreenshot();
       }
     });
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       offDesktop?.();
     };
-  });
+  }, []);
 
   const handleCreateSample = async () => {
     if (creatingSample) return;
@@ -1240,12 +1376,14 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen bg-[var(--nova-bg)] text-[var(--nova-text)] transition-colors duration-200 ${
+      className={`text-[var(--nova-text)] transition-colors duration-200 ${
         view === 'recorder'
           ? isDesktopApp
-            ? 'flex items-center justify-center p-0'
-            : 'flex items-center justify-center px-3 py-4 sm:px-6'
-          : ''
+            ? 'm-0 p-0 w-full min-h-0 bg-transparent'
+            : 'flex min-h-screen w-full items-center justify-center bg-[var(--nova-bg)] p-4'
+          : isDesktopApp
+          ? 'min-h-screen overflow-hidden rounded-2xl border border-[var(--nova-border-strong)] bg-[var(--nova-bg)]'
+          : 'min-h-screen bg-[var(--nova-bg)]'
       }`}
     >
       {/* Show slim top header ONLY inside Editor / Grabaciones / Configuración views */}
@@ -1326,13 +1464,14 @@ export default function App() {
 
       {/* Main Content Container (auto-collapses into compact floating bar while recording) */}
       <main
+        ref={view === 'recorder' ? recorderCardRef : undefined}
         className={
           isActivelyRecording && settings.showFloatingBar && !compactBarExpanded
             ? 'hidden'
             : view === 'recorder'
             ? isDesktopApp
-              ? 'w-full'
-              : 'w-full max-w-[1140px]'
+              ? 'm-0 p-0 w-[920px] max-w-full'
+              : 'mx-auto w-full max-w-[920px] p-0'
             : 'mx-auto max-w-6xl space-y-6 px-4 py-6 pb-20 sm:px-6'
         }
       >
@@ -1347,6 +1486,10 @@ export default function App() {
             onToggleCapture={setCaptureEnabled}
             areaMode={areaMode}
             onChangeAreaMode={setAreaMode}
+            shortDurationSeconds={settings.shortDurationSeconds || 30}
+            onChangeShortDuration={(sec) =>
+              setSettings((s) => ({ ...s, shortDurationSeconds: sec }))
+            }
             selectedDisplay={selectedDisplay}
             onChangeDisplay={setSelectedDisplay}
             region={region}
@@ -1443,7 +1586,7 @@ export default function App() {
 
       {/* Electron Desktop Mini Window: show ONLY the sleek compact bar while recording */}
       {isDesktopApp && isActivelyRecording && settings.showFloatingBar && !compactBarExpanded ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#06090C] p-1.5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-transparent p-0.5">
           <FloatingBar
             visible
             embedded

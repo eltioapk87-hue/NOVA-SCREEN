@@ -11,6 +11,7 @@ import {
 import { getCopy } from '../i18n';
 import { formatBytes, formatShortDuration } from '../lib/storage';
 import type { LanguageCode, RecordingItem } from '../types';
+import { AdBanner } from './AdBanner';
 
 interface HistoryPanelProps {
   items: RecordingItem[];
@@ -55,10 +56,11 @@ export function HistoryPanel({
     }).format(new Date(ts));
 
   return (
-    <section
-      id="recording-history"
-      className="rounded-2xl border border-[var(--nova-border)] bg-[var(--nova-surface)] p-5"
-    >
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_316px]">
+      <section
+        id="recording-history"
+        className="rounded-2xl border border-[var(--nova-border)] bg-[var(--nova-surface)] p-5"
+      >
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-[var(--nova-text)]">{t.history.title}</h2>
@@ -228,6 +230,8 @@ export function HistoryPanel({
           ))}
         </div>
       )}
-    </section>
+      </section>
+      <AdBanner slotId="history" lang={lang} />
+    </div>
   );
 }

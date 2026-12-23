@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Camera, FolderOpen, Mic, Play, RotateCcw, Square } from 'lucide-react';
 import { getCopy } from '../i18n';
 import { isNativeMp4Supported } from '../lib/recorder';
@@ -12,6 +12,7 @@ import {
   type VideoQuality,
   type WebcamConfig,
 } from '../types';
+import { AdBanner } from './AdBanner';
 import { ToggleSwitch } from './ToggleSwitch';
 
 interface SettingsViewProps {
@@ -40,9 +41,16 @@ export function SettingsView({
   const t = getCopy(settings.language);
   const isEs = settings.language === 'es';
   const mp4Ok = isNativeMp4Supported();
+  const isDesktop = typeof window !== 'undefined' && Boolean(window.novaDesktop?.isDesktop);
 
   const [testingMic, setTestingMic] = useState(false);
   const [testAudioUrl, setTestAudioUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (testAudioUrl) URL.revokeObjectURL(testAudioUrl);
+    };
+  }, [testAudioUrl]);
 
   const update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     onChange({ ...settings, [key]: value });
@@ -237,7 +245,9 @@ export function SettingsView({
                 onChange={(e) => update('format', e.target.value as AppSettings['format'])}
                 className="w-full rounded-lg border border-[var(--nova-border-strong)] bg-[var(--nova-panel)] px-3 py-2 text-xs text-[var(--nova-text)]"
               >
-                <option value="mp4">MP4 {mp4Ok ? '(nativo)' : '(auto → WebM)'}</option>
+                <option value="mp4">
+                  MP4 {isDesktop ? '(FFmpeg interno)' : mp4Ok ? '(nativo)' : '(auto → WebM)'}
+                </option>
                 <option value="webm">WebM (VP9)</option>
               </select>
             </div>
@@ -504,14 +514,6 @@ export function SettingsView({
               label={t.webcam.includeOverlay}
             />
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-[var(--nova-text)]">{t.settings.adToggle}</span>
-            <ToggleSwitch
-              checked={settings.editorAdAvailable}
-              onChange={(v) => update('editorAdAvailable', v)}
-              label={t.settings.adToggle}
-            />
-          </div>
         </div>
 
         {/* 4. Idioma y apariencia */}
@@ -574,33 +576,36 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* Keyboard Shortcuts */}
-        <div className="rounded-2xl border border-[var(--nova-border)] bg-[var(--nova-surface)] p-5 lg:col-span-2">
-          <h3 className="mb-3 text-sm font-semibold text-[var(--nova-text)]">{t.settings.shortcutsSection}</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {([
-              { key: 'startStop', label: isEs ? 'Iniciar / Detener' : 'Start / Stop' },
-              { key: 'pauseResume', label: isEs ? 'Pausar / Continuar' : 'Pause / Resume' },
-              { key: 'screenshot', label: isEs ? 'Captura PNG' : 'PNG Snapshot' },
-              { key: 'toggleMic', label: isEs ? 'Silenciar mic' : 'Toggle mic' },
-              { key: 'toggleCamera', label: isEs ? 'Cámara ON/OFF' : 'Toggle camera' },
-            ] as const).map((sc) => (
-              <div key={sc.key} className="space-y-1">
-                <label className="block text-[11px] text-[var(--nova-text-muted)]">{sc.label}</label>
-                <input
-                  type="text"
-                  value={settings.shortcuts[sc.key]}
-                  onChange={(e) =>
-                    onChange({
-                      ...settings,
-                      shortcuts: { ...settings.shortcuts, [sc.key]: e.target.value },
-                    })
-                  }
-                  className="w-full rounded-lg border border-[var(--nova-border-strong)] bg-[var(--nova-panel)] px-2.5 py-1.5 font-mono-tabular text-xs font-semibold text-[var(--nova-text)] focus:border-[var(--nova-accent)] focus:outline-none"
-                />
-              </div>
-            ))}
+        {/* Keyboard Shortcuts + Isolated 300x250 Ad Unit */}
+        <div className="grid grid-cols-1 items-start gap-5 lg:col-span-2 lg:grid-cols-[minmax(0,1fr)_316px]">
+          <div className="rounded-2xl border border-[var(--nova-border)] bg-[var(--nova-surface)] p-5">
+            <h3 className="mb-3 text-sm font-semibold text-[var(--nova-text)]">{t.settings.shortcutsSection}</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {([
+                { key: 'startStop', label: isEs ? 'Iniciar / Detener' : 'Start / Stop' },
+                { key: 'pauseResume', label: isEs ? 'Pausar / Continuar' : 'Pause / Resume' },
+                { key: 'screenshot', label: isEs ? 'Captura PNG' : 'PNG Snapshot' },
+                { key: 'toggleMic', label: isEs ? 'Silenciar mic' : 'Toggle mic' },
+                { key: 'toggleCamera', label: isEs ? 'Cámara ON/OFF' : 'Toggle camera' },
+              ] as const).map((sc) => (
+                <div key={sc.key} className="space-y-1">
+                  <label className="block text-[11px] text-[var(--nova-text-muted)]">{sc.label}</label>
+                  <input
+                    type="text"
+                    value={settings.shortcuts[sc.key]}
+                    onChange={(e) =>
+                      onChange({
+                        ...settings,
+                        shortcuts: { ...settings.shortcuts, [sc.key]: e.target.value },
+                      })
+                    }
+                    className="w-full rounded-lg border border-[var(--nova-border-strong)] bg-[var(--nova-panel)] px-2.5 py-1.5 font-mono-tabular text-xs font-semibold text-[var(--nova-text)] focus:border-[var(--nova-accent)] focus:outline-none"
+                  />
+                </div>
+              ))}
+            </div>
           </div>
+          <AdBanner slotId="settings" lang={settings.language} />
         </div>
       </div>
     </div>
