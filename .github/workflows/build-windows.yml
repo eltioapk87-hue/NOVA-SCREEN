@@ -5,10 +5,10 @@ on:
   push:
     branches:
       - main
-    - master
+      - master
     paths-ignore:
-      - '**.md'
-      - 'build-windows.log'
+      - "**.md"
+      - "build-windows.log"
 
 permissions:
   contents: read
