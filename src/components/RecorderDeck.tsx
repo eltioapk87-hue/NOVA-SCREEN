@@ -198,6 +198,12 @@ export function RecorderDeck({
     <section
       aria-label={isEs ? 'Panel principal de grabación' : 'Main recorder console'}
       className="w-full overflow-hidden rounded-2xl border border-[var(--nova-border-strong)] bg-[var(--nova-surface)] shadow-2xl"
+      style={{
+        backgroundColor: settings.theme === 'light' ? '#FFFFFF' : settings.theme === 'graphite' ? '#181C21' : '#0C1116',
+        borderColor: settings.theme === 'light' ? 'rgba(15, 23, 32, 0.22)' : 'rgba(255, 255, 255, 0.16)',
+        color: settings.theme === 'light' ? '#0C1218' : '#F2F6F8',
+        boxShadow: '0 18px 48px rgba(0, 0, 0, 0.38)',
+      }}
     >
       {/* Integrated compact header bar (Mode selector | Embedded Navigation | Action controls + Window controls) */}
       <div className="desktop-drag flex flex-wrap items-center justify-between gap-2 border-b border-[var(--nova-border)] px-3 py-1.5">
